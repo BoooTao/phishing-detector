@@ -107,3 +107,6 @@ Random Forest classifier with 15 URL-based features, evaluated using an 80/20 do
 | Domain length | 11.11% |
 | Brand edit distance | 7.95% |
 
+### Confusion Matrix
+
+![Confusion Matrix](random_images/matrix.png)
