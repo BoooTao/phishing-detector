@@ -109,4 +109,4 @@ Random Forest classifier with 15 URL-based features, evaluated using an 80/20 do
 
 ### Confusion Matrix
 
-![Confusion Matrix](random_images/matrix.png)
+![Confusion Matrix](confusion_matrix.png)
