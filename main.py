@@ -182,21 +182,30 @@ def main():
     #report = classification_report(y_test, predictions, output_dict=True)
     print(f"start of report")
     print(classification_report(y_test, predictions))
+
     from sklearn.metrics import ConfusionMatrixDisplay
+
+    fig, ax = plt.subplots(figsize=(8, 6))
 
     ConfusionMatrixDisplay.from_predictions(
         y_test,
         predictions,
-        cmap="Blues",
-        xticks_rotation=45,
-        values_format="d"
+        labels=["malware", NEITHER, "phishing"],
+        display_labels=["malware", "neither", "phishing"],
+        cmap="viridis",
+        values_format="d",
+        xticks_rotation="horizontal",
+        colorbar=True,
+        ax=ax
     )
 
-    plt.title("Random Forest Confusion Matrix")
-    plt.tight_layout()
-    plt.savefig("confusion_matrix.png", dpi=300)
-    plt.show()
+    ax.set_title("Random Forest Confusion Matrix")
+    ax.set_xlabel("Predicted label")
+    ax.set_ylabel("True label")
 
+    plt.tight_layout()
+    plt.savefig("confusion_matrix.png", dpi=300, bbox_inches="tight")
+    plt.show()
 
     # opehphish check
     live_urls = fetch_openphish()
