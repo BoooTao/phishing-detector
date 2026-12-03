@@ -1,6 +1,6 @@
 import pandas as pd
 import numpy as np
-from sklearn.model_selection import train_test_split
+from dataset_split import NEITHER, split_dataset
 from sklearn.ensemble import RandomForestClassifier
 import matplotlib.pyplot as plt
 import re
@@ -18,7 +18,7 @@ FEATURE_COLS = [
     "url_length", "domain_length", "num_dots", "num_hyphens", "num_digits",
     "num_special_chars", "has_ip", "has_at_symbol", "is_https",
     "num_subdomains", "path_depth", "has_shortener", "has_suspicious_word",
-    "has_wp_path", "brand_edit_dist", "domain_entropy",
+    "has_wp_path", "brand_edit_dist",
 ]
 
 
@@ -65,14 +65,7 @@ def levenshtein(a, b):
         previous_row = current_row
     return previous_row[-1]
 
-#random keyboard mash, malware primarily basically
-def entropy(s):
-    if not s:
-        return 0.0
-    counts = Counter(s)
-    length = len(s)
 
-    return -sum((c/length ) * math.log2(c/length) for c in counts.values())
 
 
 def extract(url):
@@ -92,7 +85,7 @@ def extract(url):
 
     domain_label = get_domain_label(domain)
     brand_dist = min((levenshtein(domain_label, b) for b in BRANDS), default=99)
-    domain_entropy = entropy(domain_label)
+
 
     return {
         "url_length": len(url),
@@ -110,7 +103,6 @@ def extract(url):
         "has_suspicious_word": any(w in url.lower() for w in SUSPICIOUS_WORDS),
         "has_wp_path": any(p in path.lower() for p in WP_PATHS),
         "brand_edit_dist": brand_dist,
-        "domain_entropy": domain_entropy,
     }
 
 def fetch_openphish():
@@ -132,29 +124,19 @@ def has_lang_subdomain(url):
 def main():
     df = pd.read_csv("data/malicious_phish.csv")
 
-    synthetic_rows = pd.DataFrame({
-        "url": (
-                       [d for d in LEGIT_DOMAINS] +  # bare: "youtube.com"
-                       [f"http://{d}" for d in LEGIT_DOMAINS] +  # explicit http
-                       [f"https://{d}" for d in LEGIT_DOMAINS]  # explicit https
-               ) * 40,
-        "type": "benign",
-    })
-
-    df = pd.concat([df, synthetic_rows], ignore_index=True)
+    train_rows, test_rows = split_dataset(df, LEGIT_DOMAINS)
+    print(f"Raw rows: {len(df)}; training rows: {len(train_rows)}; test rows: {len(test_rows)}")
+    print("Domain-disjoint class counts:")
+    print(pd.concat({"train": train_rows["label"].value_counts(),
+                     "test": test_rows["label"].value_counts()}, axis=1).fillna(0))
+    # Save membership so reported results can be audited and reproduced.
+    train_rows.to_csv("data/train_split.csv", index=False)
+    test_rows.to_csv("data/test_split.csv", index=False)
+    df = pd.concat([train_rows, test_rows], ignore_index=True)
 
     print(df.columns)
     print(df.head())
     print(df["type"].value_counts())
-
-    label_map = {
-        "benign": "normal",
-        "defacement": "normal",
-        "phishing": "phishing",
-        "malware": "malware",
-    }
-
-    df["label"] = df["type"].map(label_map)
 
     feature_df = df["url"].apply(extract).apply(pd.Series)
     df = pd.concat([df, feature_df], axis = 1)
@@ -181,13 +163,12 @@ def main():
     X = df[FEATURE_COLS].astype(float)
     y= df["label"]
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
-    )
+    X_train, X_test = X.iloc[:len(train_rows)], X.iloc[len(train_rows):]
+    y_train, y_test = y.iloc[:len(train_rows)], y.iloc[len(train_rows):]
 
 
     model = RandomForestClassifier(random_state=42, n_jobs=-1,
-                                   class_weight={"normal": 1, "phishing": 3, "malware": 1},
+                                   class_weight={NEITHER: 1, "phishing": 3, "malware": 1},
 
                                    )
 
@@ -201,6 +182,20 @@ def main():
     #report = classification_report(y_test, predictions, output_dict=True)
     print(f"start of report")
     print(classification_report(y_test, predictions))
+    from sklearn.metrics import ConfusionMatrixDisplay
+
+    ConfusionMatrixDisplay.from_predictions(
+        y_test,
+        predictions,
+        cmap="Blues",
+        xticks_rotation=45,
+        values_format="d"
+    )
+
+    plt.title("Random Forest Confusion Matrix")
+    plt.tight_layout()
+    plt.savefig("confusion_matrix.png", dpi=300)
+    plt.show()
 
 
     # opehphish check
